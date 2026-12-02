@@ -308,6 +308,12 @@ namespace ProtoSystem.LiveOps
         public event Action<string> VariantChanged;
 
         /// <summary>
+        /// Назначение варианта и оверрайды получены с сервера В ЭТОЙ сессии. false — играем кэшем прошлого
+        /// ответа (или дефолтом, если кэша нет): игра пишет в телеметрию, по какому слепку баланса шла
+        /// </summary>
+        public bool AbAssignFresh { get; private set; }
+
+        /// <summary>
         /// Заезды проводит бот (авто-фармер), не человек. Сервер выносит такие
         /// сессии в отдельный срез статистики (суффикс ".bot" у project_id) —
         /// боты не искажают ни метрики баланса, ни DAU. Ставить ДО первого
@@ -325,14 +331,7 @@ namespace ProtoSystem.LiveOps
         /// </summary>
         private async Task FetchAbVariantAsync()
         {
-            // Кэш применяем сразу: если сеть упадёт ниже, играем прошлым назначением
-            string cached = PlayerPrefs.GetString(VARIANT_PREF_KEY, "");
-            if (!string.IsNullOrEmpty(cached))
-            {
-                LoadCachedOverrides();
-                ApplyVariant(cached);
-            }
-
+            // Кэш применён ещё при запуске (ApplyCachedAbAssignment): не ответит сервер — играем прошлым назначением
             if (string.IsNullOrEmpty(config.serverUrl)) return;
 
             try
@@ -356,6 +355,8 @@ namespace ProtoSystem.LiveOps
 
                 PlayerPrefs.SetString(VARIANT_PREF_KEY, resp.variant);
                 SetOverrides(resp.overrides, persist: true);
+                PlayerPrefs.Save();
+                AbAssignFresh = true;
                 ApplyVariant(resp.variant);
                 if (resp.variant != "1")
                     ProtoLogger.LogRuntime(SystemId, $"A/B: вариант {resp.variant}" +
@@ -366,6 +367,21 @@ namespace ProtoSystem.LiveOps
                 ProtoLogger.LogWarning(SystemId, $"A/B assign failed: {ex.Message}");
             }
         }
+
+        /// <summary>Применить кэш прошлого назначения (вариант + оверрайды), если он есть</summary>
+        private void ApplyCachedAbAssignment()
+        {
+            string cached = PlayerPrefs.GetString(VARIANT_PREF_KEY, "");
+            if (string.IsNullOrEmpty(cached)) return;
+            LoadCachedOverrides();
+            ApplyVariant(cached);
+        }
+
+        /// <summary>
+        /// Перезапросить назначение и оверрайды у сервера вне общего опроса (например, перед заездом).
+        /// Ответ применяется сразу (VariantChanged); нет связи — остаётся прежнее
+        /// </summary>
+        public Task RefreshAbAssignmentAsync() => _serverAvailable ? FetchAbVariantAsync() : Task.CompletedTask;
 
         private void ApplyVariant(string variant)
         {
@@ -835,6 +851,10 @@ namespace ProtoSystem.LiveOps
             // Группы и оверрайды игрока из кэша — работают и оффлайн, до ответа сервера
             LoadCachedPlayerState();
 
+            // A/B-назначение и оверрайды баланса из кэша — тоже до проверки связи: раньше кэш читался только при
+            // доступном сервере, и игрок без сети оставался в варианте «1» без оверрайдов
+            ApplyCachedAbAssignment();
+
             ReportProgress(0.3f);
 
             // Health check
@@ -1007,6 +1027,9 @@ namespace ProtoSystem.LiveOps
             {
                 await FetchAsync();
                 await FetchPlayerStateAsync();
+                // Назначение и оверрайды баланса — и по ходу сессии: новая утверждённая таблица доходит до уже
+                // запущенных игр за интервал опроса (игра применяет её со следующего заезда)
+                await FetchAbVariantAsync();
                 await FlushTelemetryAsync();
             }
             catch (Exception ex)
