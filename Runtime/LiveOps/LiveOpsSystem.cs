@@ -699,13 +699,13 @@ namespace ProtoSystem.LiveOps
             string fetchedFor = _playerId;
             var updates = new List<LiveOpsDataPayload>();
 
-            // Panel config — управляет видимостью остальных виджетов
+            // Panel config — управляет видимостью остальных виджетов. Публикуем ВСЕГДА, даже null (как
+            // PushAllDataToEventBus): по этому событию панель показывает строку сообщения. У провайдера без
+            // конфига (PocketBase отдаёт null) первый запрос после SetPlayerId события не давал, и написать
+            // разработчику было нельзя до следующего входа в меню (Last Convoy, Discord 01.12)
             var panelConfig = await _provider.FetchPanelConfigAsync();
-            if (panelConfig != null)
-            {
-                _panelConfig = panelConfig;
-                updates.Add(new LiveOpsDataPayload(LiveOpsDataType.PanelConfig, _panelConfig));
-            }
+            if (panelConfig != null) _panelConfig = panelConfig;
+            updates.Add(new LiveOpsDataPayload(LiveOpsDataType.PanelConfig, _panelConfig));
 
             // Метка «оповестить игроков» из дашборда: панель сравнит её со своим
             // acknowledgement и подсветит карточки как непрочитанные (один раз)

@@ -1106,9 +1106,12 @@ namespace ProtoSystem.UI
             if (_liveOpsSystem == null) return;
 
             // Всё содержимое закреплено — карусель пуста, но тело панели остаётся
-            // ради строки сообщения разработчикам (она внутри тела)
+            // ради строки сообщения разработчикам (она внутри тела). Так же без карточек
+            // вовсе (все истекли, виджет карточек выключен): писать разработчику можно всегда
             bool hasContent = _cardKeys.Count > 0 || _pinnedKey != null;
-            SetVisible(_panelBody, _liveOpsSystem.IsWidgetVisible("cards") && hasContent);
+            bool cards = _liveOpsSystem.IsWidgetVisible("cards") && hasContent;
+            bool messages = _messageRow != null && _liveOpsSystem.IsWidgetVisible("messages");
+            SetVisible(_panelBody, cards || messages);
         }
 
         /// <summary>Шапка, карточка и разделитель карусели — только когда в ней есть карточки.</summary>

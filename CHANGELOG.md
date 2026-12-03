@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.65.0] - 2026-12-03
+
+### Fixed
+- LiveOps, панель сообщества: строку «Написать разработчику» не было видно до второго входа в меню. `FetchAsync`
+  публиковал событие PanelConfig только с непустым конфигом, а PocketBase-провайдер его не отдаёт; первые данные
+  после `SetPlayerId` (Steam) приходили без этого события, и панель не включала строку сообщения. Теперь событие
+  публикуется после каждого запроса, даже с null, — как в `PushAllDataToEventBus`.
+- Тело панели (`cp-panel-body`) не прячется без карточек, если включён виджет сообщений: строка сообщения лежит
+  внутри тела и пропадала, когда все карточки истекли или виджет карточек выключен.
+
 ## [1.64.0] - 2026-12-02
 
 ### Fixed
