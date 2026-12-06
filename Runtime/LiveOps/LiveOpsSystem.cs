@@ -545,6 +545,32 @@ namespace ProtoSystem.LiveOps
             SaveIdList(PollsVotedBeforeRunKey, new List<string>());
         }
 
+        // ── Закреп, убранный игроком ─────────────────────────────────
+        //
+        // Закреплённая карточка стоит под панелью и не сворачивается: опрос на пять
+        // вариантов в главном меню закрывал кнопки (Last Convoy, Discord 05.12). Игрок
+        // убирает её «×» — или проголосовал, и панель через несколько секунд уводит опрос
+        // сама. Дальше карточка живёт в карусели; убранная обратно не возвращается.
+        // Ключ — ключ карточки панели ("poll:id", "announcement:id", "devlog:id").
+
+        private const string PinnedDismissedKey = "liveops_pinned_dismissed";
+
+        /// <summary>Панель: закреплённую карточку убрали в карусель.</summary>
+        public void DismissPinned(string cardKey)
+        {
+            if (string.IsNullOrEmpty(cardKey)) return;
+            var list = LoadIdList(PinnedDismissedKey);
+            if (list.Contains(cardKey)) return;
+            list.Add(cardKey);
+            // Старые карточки давно истекли — держим только последние
+            if (list.Count > PollsLeftSlotMax) list.RemoveRange(0, list.Count - PollsLeftSlotMax);
+            SaveIdList(PinnedDismissedKey, list);
+        }
+
+        /// <summary>Закреплённую карточку игрок уже убрал в карусель.</summary>
+        public bool IsPinnedDismissed(string cardKey)
+            => !string.IsNullOrEmpty(cardKey) && LoadIdList(PinnedDismissedKey).Contains(cardKey);
+
         /// <summary>Список id через запятую: id записей PocketBase запятых не содержат.</summary>
         private static List<string> LoadIdList(string key)
         {

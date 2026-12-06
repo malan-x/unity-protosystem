@@ -92,8 +92,11 @@
         <!-- ══ Закреплённая карточка (не сворачивается) ══
              Новость, опрос или девлог, закреплённые в дашборде под панелью
              (content_order: pinned). Стоит на месте цели и вместо неё, в карусель
-             не попадает. Вёрстка — как у карточек карусели, код отрисовки общий. -->
+             не попадает. Вёрстка — как у карточек карусели, код отрисовки общий.
+             «×» убирает её в карусель (опрос уходит туда и сам — через несколько
+             секунд после голоса). -->
         <ui:VisualElement name="cp-pinned" class="cp-pinned">
+            <ui:Button name="cp-pinned-close" class="cp-pinned-close" text="×" />
             <ui:VisualElement name="cp-pinned-poll-card" class="cp-card">
                 <ui:Label name="cp-pinned-poll-question" class="cp-card-title" text="" />
                 <ui:VisualElement name="cp-pinned-poll-options" class="cp-poll-options" />

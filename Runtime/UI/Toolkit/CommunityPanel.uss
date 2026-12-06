@@ -472,6 +472,25 @@
     padding: 12px 29px 6px 29px;
 }
 
+/* «×» — убрать закреп в карусель. Поверх угла, в раскладку не входит: появление и фокус
+   не двигают карточку. Специфичность выше общего сброса ".community-panel Button" */
+.community-panel .cp-pinned-close {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    font-size: 30px;
+    -unity-text-align: middle-center;
+    color: var(--cp-text);
+    background-color: rgba(0, 0, 0, 0);
+}
+.community-panel .cp-pinned-close:hover { color: var(--cp-accent); }
+.community-panel .cp-pinned-close:focus { color: var(--cp-focus); }
+/* Заголовок не заезжает под «×» */
+.cp-pinned .cp-card-title { padding-right: 14px; }
+
 /* ══ Цель (вишлисты) ══ */
 
 .cp-goal {

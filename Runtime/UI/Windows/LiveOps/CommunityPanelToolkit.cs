@@ -32,6 +32,12 @@ namespace ProtoSystem.UI
         private const int   MessageMaxChars     = 120;
         private const int   AnimationDurationMs = 250;
 
+        /// <summary>
+        /// Сколько закреплённый опрос стоит на месте после первого голоса: видны проценты,
+        /// потом он уходит в карусель и не загораживает окно-хозяина.
+        /// </summary>
+        private const int   PinnedLeaveAfterVoteMs = 7000;
+
         // Те же ключи PlayerPrefs, что у uGUI-версии — состояние общее для бэкендов
         private const string PrefKeyPanelExpanded = "liveops_panel_expanded";
         private const string PrefKeySeenCards     = "liveops_seen_cards";
@@ -53,6 +59,7 @@ namespace ProtoSystem.UI
         // Карточка карусели и закреплённая под панелью — одна вёрстка, общий код отрисовки
         private readonly CardView _cards  = new();
         private readonly CardView _pinned = new();
+        private Button _pinnedClose;   // «×» закреплённой карточки: убрать её в карусель
 
         private VisualElement _messageRow;
         private TextField _messageInput;
@@ -127,6 +134,8 @@ namespace ProtoSystem.UI
         private LiveOpsSystem     _liveOpsSystem;
         private LiveOpsStubConfig _stubConfig;
         private IVisualElementScheduledItem _connectPoll;
+        private IVisualElementScheduledItem _pinnedLeaveTimer;   // опрос уходит в карусель после голоса
+        private readonly HashSet<string> _pinnedDismissedLocal = new();   // stub-режим: без системы
         private bool _disposed;
 
         #endregion
@@ -187,6 +196,8 @@ namespace ProtoSystem.UI
 
             _connectPoll?.Pause();
             _connectPoll = null;
+            _pinnedLeaveTimer?.Pause();
+            _pinnedLeaveTimer = null;
 
             if (_liveOpsSystem != null)
             {
@@ -263,6 +274,15 @@ namespace ProtoSystem.UI
             _pinned.root  = _root.Q("cp-pinned");
             _pinned.meta  = _root.Q<Label>("cp-pinned-meta");
 
+            // «×» закрепа. В шаблоне проекта её может не быть (старая вёрстка) — тогда ставим кодом
+            _pinnedClose = _root.Q<Button>("cp-pinned-close");
+            if (_pinnedClose == null && _pinned.root != null)
+            {
+                _pinnedClose = new Button { name = "cp-pinned-close", text = "×" };
+                _pinnedClose.AddToClassList("cp-pinned-close");
+                _pinned.root.Insert(0, _pinnedClose);
+            }
+
             _messageRow       = _root.Q("cp-message-row");
             _messageInput     = _root.Q<TextField>("cp-message-input");
             _inputPlaceholder = _root.Q<Label>("cp-input-placeholder");
@@ -330,6 +350,7 @@ namespace ProtoSystem.UI
             if (_translationToggle != null) _translationToggle.clicked += CycleTranslationMode;
             if (_expandButton != null)   _expandButton.clicked   += () => SetExpanded(true);
             if (_collapseButton != null) _collapseButton.clicked += () => SetExpanded(false);
+            if (_pinnedClose != null)    _pinnedClose.clicked    += MovePinnedToCarousel;
 
             // Ссылка новости: один постоянный обработчик на набор, URL — из показанной карточки
             foreach (var view in new[] { _cards, _pinned })
@@ -836,9 +857,13 @@ namespace ProtoSystem.UI
             Add(_expandButton);
             Add(_collapseButton);
 
-            // Закреплённая карточка — под свёрнутой строкой, видна в обоих состояниях
+            // Закреплённая карточка — под свёрнутой строкой, видна в обоих состояниях.
+            // «×» — первой: она в правом верхнем углу, выше вариантов опроса
             if (!_conversationOpen && IsDisplayed(_pinned.root))
+            {
+                Add(_pinnedClose);
                 AddCardControls(_pinned);
+            }
 
             Add(_ratingStars);
 
@@ -861,12 +886,20 @@ namespace ProtoSystem.UI
         private static bool IsDisplayed(VisualElement ve)
             => ve != null && ve.resolvedStyle.display != DisplayStyle.None;
 
+        /// <summary>
+        /// Контрол виден и достижим. display не наследуется: кнопка «‹» в скрытой шапке карусели
+        /// (карусель пуста — единственная карточка закреплена) сама числилась видимой, вход в
+        /// панель с геймпада ставил фокус на неё, и следующее «вниз» уводило фокус из панели.
+        /// Поэтому смотрим всю цепочку родителей.
+        /// </summary>
         private static bool IsNavigable(VisualElement ve)
-            => ve != null
-               && ve.focusable
-               && ve.enabledInHierarchy
-               && ve.resolvedStyle.display != DisplayStyle.None
-               && ve.resolvedStyle.visibility == Visibility.Visible;
+        {
+            if (ve == null || !ve.focusable || !ve.enabledInHierarchy) return false;
+            if (ve.resolvedStyle.visibility != Visibility.Visible) return false;
+            for (var e = ve; e != null; e = e.parent)
+                if (e.resolvedStyle.display == DisplayStyle.None) return false;
+            return true;
+        }
 
         /// <summary>
         /// Вход в панель извне (окно-хозяин: Tab на группу или «влево» из меню).
@@ -1175,6 +1208,7 @@ namespace ProtoSystem.UI
         {
             var e = _contentOrder?.Pinned;
             if (e == null || _pinned.root == null) return null;
+            if (IsPinnedDismissed(PinnedDismissKey(e))) return null;   // игрок убрал её «×» или голосом
 
             switch (e.type)
             {
@@ -1189,6 +1223,59 @@ namespace ProtoSystem.UI
                 default:
                     return null;
             }
+        }
+
+        /// <summary>
+        /// Ключ убранного закрепа: тот же, что у карточки, но у девлога — с id (иначе убранный
+        /// однажды девлог прятал бы и все следующие закреплённые).
+        /// </summary>
+        private static string PinnedDismissKey(LiveOpsContentOrderEntry e)
+            => e == null ? null : e.type == "devlog" ? $"devlog:{e.id}" : $"{e.type}:{e.id}";
+
+        private bool IsPinnedDismissed(string key)
+            => _liveOpsSystem != null ? _liveOpsSystem.IsPinnedDismissed(key) : _pinnedDismissedLocal.Contains(key);
+
+        /// <summary>
+        /// Убрать закреплённую карточку в карусель: «×» или несколько секунд после голоса в
+        /// закреплённом опросе. В карусели она становится текущей — видно, куда ушла. Фокус,
+        /// стоявший внутри закрепа (геймпад), переходит на кнопку свернуть/развернуть: иначе
+        /// он остался бы на скрытом контроле и «пропал».
+        /// </summary>
+        private void MovePinnedToCarousel()
+        {
+            _pinnedLeaveTimer?.Pause();
+            _pinnedLeaveTimer = null;
+
+            var entry = _contentOrder?.Pinned;
+            string movedKey = _pinnedKey;
+            if (entry == null || movedKey == null) return;
+
+            string key = PinnedDismissKey(entry);
+            if (_liveOpsSystem != null) _liveOpsSystem.DismissPinned(key);
+            else _pinnedDismissedLocal.Add(key);
+
+            var focused = _root.focusController?.focusedElement as VisualElement;
+            if (focused != null && _pinned.root != null && _pinned.root.Contains(focused))
+                KeepFocusInPanel(_isExpanded ? (VisualElement)_collapseButton : _expandButton);
+
+            RebuildCardList();
+            int index = _cardKeys.IndexOf(movedKey);
+            if (index >= 0) _currentCard = index;
+            OnCardsDataChanged();
+            NotifyLayoutChanged("pinned_to_carousel");
+        }
+
+        /// <summary>Первый голос в закреплённом опросе: проценты видны несколько секунд, потом опрос уходит в карусель.</summary>
+        private void SchedulePinnedLeave(string pollId)
+        {
+            _pinnedLeaveTimer?.Pause();
+            string key = $"poll:{pollId}";
+            _pinnedLeaveTimer = _root.schedule.Execute(() =>
+            {
+                _pinnedLeaveTimer = null;
+                if (_disposed || _pinnedKey != key) return;   // закреп уже сменился или убран
+                MovePinnedToCarousel();
+            }).StartingIn(PinnedLeaveAfterVoteMs);
         }
 
         #endregion
@@ -1990,9 +2077,14 @@ namespace ProtoSystem.UI
         {
             bool votedBefore = System.Array.Exists(poll.options, o => o.selected);
             TogglePollOption(poll, optId);
-            // Первый голос: закреплённый опрос стоит на месте до старта заезда, потом уходит в карусель
+            // Первый голос: закреплённый опрос несколько секунд стоит на месте (видны проценты) и
+            // уходит в карусель. Отметка NotePollVoted — запасной путь: вышли из меню раньше таймера —
+            // опрос уйдёт со стартом заезда
             if (!votedBefore && System.Array.Exists(poll.options, o => o.selected))
+            {
                 _liveOpsSystem.NotePollVoted(poll.id);
+                if (view == _pinned) SchedulePinnedLeave(poll.id);
+            }
 
             // Перерисовать тот набор, где голосовали: закреплённый опрос не должен
             // всплыть в карусели поверх её текущей карточки
