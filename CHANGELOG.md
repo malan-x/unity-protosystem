@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.67.0] - 2026-12-09
+
+### Fixed
+- Build Publisher: поле Patch Notes растягивало окно по ширине самой длинной строки. У `EditorStyles.textArea`
+  нет переноса, и GUILayout отдавал полю ширину самой длинной строки. Заметки из длинных заголовков коммитов
+  уводили поле, кнопки «From Git» / «BBCode» / «Save» и всё окно далеко вправо, внизу появлялась горизонтальная
+  прокрутка. Поле и превью BBCode теперь переносят строки и прокручиваются по вертикали: поле до 320 px, превью до 240 px.
+
 ## [1.66.0] - 2026-12-06
 
 ### Added

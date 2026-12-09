@@ -59,6 +59,12 @@ namespace ProtoSystem.Publishing.Editor
         private int _selectedTemplateIndex;
         private PatchNotesEntry _currentEntry;
         private bool _showBBCodePreview;
+        private Vector2 _notesScrollPos;
+        private Vector2 _bbcodeScrollPos;
+
+        // Без переноса GUILayout растягивает TextArea по самой длинной строке, и вместе с ним всё окно.
+        [NonSerialized] private GUIStyle _wrappedTextArea;
+        private GUIStyle WrappedTextArea => _wrappedTextArea ??= new GUIStyle(EditorStyles.textArea) { wordWrap = true };
 
         // Git
         private bool _createGitTag = true;
@@ -1526,8 +1532,11 @@ namespace ProtoSystem.Publishing.Editor
                 if (_currentEntry != null)
                 {
                     EditorGUI.BeginChangeCheck();
-                    _currentEntry.content = EditorGUILayout.TextArea(_currentEntry.content ?? "", 
-                        GUILayout.MinHeight(100));
+                    _notesScrollPos = EditorGUILayout.BeginScrollView(_notesScrollPos,
+                        GUIStyle.none, GUI.skin.verticalScrollbar, GUILayout.MinHeight(100), GUILayout.MaxHeight(320));
+                    _currentEntry.content = EditorGUILayout.TextArea(_currentEntry.content ?? "",
+                        WrappedTextArea, GUILayout.MinHeight(100));
+                    EditorGUILayout.EndScrollView();
                     if (EditorGUI.EndChangeCheck())
                     {
                         EditorUtility.SetDirty(_patchNotesData);
@@ -1560,7 +1569,10 @@ namespace ProtoSystem.Publishing.Editor
                     EditorGUILayout.LabelField("BBCode Preview:", EditorStyles.boldLabel);
                     
                     var bbcode = MarkdownToBBCode.Convert(_currentEntry.content);
-                    EditorGUILayout.TextArea(bbcode, GUILayout.MinHeight(60));
+                    _bbcodeScrollPos = EditorGUILayout.BeginScrollView(_bbcodeScrollPos,
+                        GUIStyle.none, GUI.skin.verticalScrollbar, GUILayout.MinHeight(60), GUILayout.MaxHeight(240));
+                    EditorGUILayout.TextArea(bbcode, WrappedTextArea, GUILayout.MinHeight(60));
+                    EditorGUILayout.EndScrollView();
                 }
 
                 EditorGUILayout.EndVertical();
