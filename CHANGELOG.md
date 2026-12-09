@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.68.0] - 2026-12-09
+
+### Fixed
+- Build Publisher: прокрутка Patch Notes оставалась минимальной высоты (100 px), потому что прокрутка GUILayout
+  не растёт по содержимому. Теперь высота считается по тексту (`CalcHeight` при ширине окна): поле от 100 до
+  320 px, превью BBCode от 60 до 240 px.
+
 ## [1.67.0] - 2026-12-09
 
 ### Fixed
