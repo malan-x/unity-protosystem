@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.69.0] - 2026-12-09
+
+### Fixed
+- Build Publisher: в 1.68.0 у поля Patch Notes фиксированной высоты не было полосы прокрутки, и конец текста
+  обрезался: прокрутка GUILayout не видела высоту перенесённого текста. Поле и превью BBCode теперь рисуются
+  явными прямоугольниками (`WrappedScrollArea`). Высота видимой части и всего текста считается через
+  `CalcHeight` по ширине поля из прошлого кадра. Когда нужна полоса, текст переносится по ширине без неё.
+
 ## [1.68.0] - 2026-12-09
 
 ### Fixed

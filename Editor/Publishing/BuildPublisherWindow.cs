@@ -61,19 +61,43 @@ namespace ProtoSystem.Publishing.Editor
         private bool _showBBCodePreview;
         private Vector2 _notesScrollPos;
         private Vector2 _bbcodeScrollPos;
+        private float _notesWidth;
+        private float _bbcodeWidth;
 
         // Без переноса GUILayout растягивает TextArea по самой длинной строке, и вместе с ним всё окно.
         [NonSerialized] private GUIStyle _wrappedTextArea;
         private GUIStyle WrappedTextArea => _wrappedTextArea ??= new GUIStyle(EditorStyles.textArea) { wordWrap = true };
         private static readonly GUIContent s_measureContent = new GUIContent();
 
-        // Прокрутка GUILayout не растёт по содержимому, поэтому высоту задаём сами: по высоте текста в пределах [min, max].
-        // Ширину берём от окна за вычетом полей, рамки секции и полос прокрутки — с запасом, иначе текст уходит под прокрутку.
-        private float WrappedAreaHeight(string text, float min, float max)
+        /// <summary>
+        /// Многострочное поле с переносом строк и своей вертикальной прокруткой. Высота — по тексту, в пределах [min, max].
+        /// Прокрутка GUILayout не растёт по содержимому и при фиксированной высоте не видит перенесённый текст
+        /// (полосы нет, хвост обрезан), поэтому прямоугольники считаем сами. Ширина поля известна только в Repaint —
+        /// берём её из прошлого кадра, чтобы высота в Layout и Repaint совпадала.
+        /// </summary>
+        private string WrappedScrollArea(string text, ref Vector2 scroll, ref float lastWidth, float min, float max)
         {
-            s_measureContent.text = text ?? "";
-            float width = Mathf.Max(100f, position.width - 90f);
-            return Mathf.Clamp(WrappedTextArea.CalcHeight(s_measureContent, width) + 2f, min, max);
+            text ??= "";
+            s_measureContent.text = text;
+            var style = WrappedTextArea;
+
+            float width = lastWidth > 1f ? lastWidth : Mathf.Max(100f, position.width - 60f);
+            float fullHeight = style.CalcHeight(s_measureContent, width);
+            float viewHeight = Mathf.Clamp(fullHeight, min, max);
+
+            Rect view = EditorGUILayout.GetControlRect(false, viewHeight);
+            if (Event.current.type == EventType.Repaint) lastWidth = view.width;
+
+            bool needsBar = fullHeight > viewHeight;
+            float barWidth = Mathf.Max(13f, GUI.skin.verticalScrollbar.fixedWidth);
+            float innerWidth = needsBar ? view.width - barWidth : view.width;
+            float innerHeight = Mathf.Max(style.CalcHeight(s_measureContent, innerWidth), viewHeight);
+
+            scroll = GUI.BeginScrollView(view, scroll, new Rect(0, 0, innerWidth, innerHeight),
+                false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
+            string result = EditorGUI.TextArea(new Rect(0, 0, innerWidth, innerHeight), text, style);
+            GUI.EndScrollView();
+            return result;
         }
 
         // Git
@@ -1542,11 +1566,7 @@ namespace ProtoSystem.Publishing.Editor
                 if (_currentEntry != null)
                 {
                     EditorGUI.BeginChangeCheck();
-                    _notesScrollPos = EditorGUILayout.BeginScrollView(_notesScrollPos,
-                        GUIStyle.none, GUI.skin.verticalScrollbar, GUILayout.Height(WrappedAreaHeight(_currentEntry.content, 100, 320)));
-                    _currentEntry.content = EditorGUILayout.TextArea(_currentEntry.content ?? "",
-                        WrappedTextArea, GUILayout.MinHeight(100));
-                    EditorGUILayout.EndScrollView();
+                    _currentEntry.content = WrappedScrollArea(_currentEntry.content, ref _notesScrollPos, ref _notesWidth, 100, 320);
                     if (EditorGUI.EndChangeCheck())
                     {
                         EditorUtility.SetDirty(_patchNotesData);
@@ -1579,10 +1599,7 @@ namespace ProtoSystem.Publishing.Editor
                     EditorGUILayout.LabelField("BBCode Preview:", EditorStyles.boldLabel);
                     
                     var bbcode = MarkdownToBBCode.Convert(_currentEntry.content);
-                    _bbcodeScrollPos = EditorGUILayout.BeginScrollView(_bbcodeScrollPos,
-                        GUIStyle.none, GUI.skin.verticalScrollbar, GUILayout.Height(WrappedAreaHeight(bbcode, 60, 240)));
-                    EditorGUILayout.TextArea(bbcode, WrappedTextArea, GUILayout.MinHeight(60));
-                    EditorGUILayout.EndScrollView();
+                    WrappedScrollArea(bbcode, ref _bbcodeScrollPos, ref _bbcodeWidth, 60, 240);
                 }
 
                 EditorGUILayout.EndVertical();
